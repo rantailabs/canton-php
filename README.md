@@ -8,7 +8,9 @@ JSON Ledger API (v2).
 > **Status: early (0.x).** Reading the ledger and submitting create/exercise
 > commands work and are tested against a cn-quickstart LocalNet. Token Standard
 > support, update streams and other parts of the Ledger Client Standard are not
-> there yet. See [CHANGELOG.md](CHANGELOG.md).
+> there yet. See [CHANGELOG.md](CHANGELOG.md), and
+> [docs/ledger-client-standard.md](docs/ledger-client-standard.md) for coverage
+> of the Ledger Client Standard, row by row.
 
 ## Requirements
 

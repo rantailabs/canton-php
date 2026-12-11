@@ -7,6 +7,11 @@ contain breaking changes; they are listed under "Changed".
 
 ## [Unreleased]
 
+### Added
+
+- `docs/ledger-client-standard.md`: coverage of the Ledger Client Standard,
+  row by row.
+
 ## [0.2.0] - 2026-11-18
 
 ### Added
