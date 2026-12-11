@@ -114,6 +114,43 @@ final class LedgerClientTest extends TestCase
         $this->assertArrayNotHasKey('activeAtOffset', json_decode((string) $this->sent[1]['request']->getBody(), true));
     }
 
+    public function testTransactionsReturnsOnePageAndTheOffsetToContinueFrom(): void
+    {
+        $tx = ['updateId' => '1220aa', 'offset' => 18, 'events' => [['CreatedEvent' => ['contractId' => '00abc']]]];
+
+        $page = $this->client(self::json([
+            'lowestPageOffsetExclusive' => 10,
+            'highestPageOffsetInclusive' => 26,
+            'nextPageToken' => 'ignored',
+            'updates' => [
+                ['update' => ['Transaction' => ['value' => $tx]]],
+                ['update' => ['OffsetCheckpoint' => ['value' => ['offset' => 26]]]],
+            ],
+        ]))->transactions('alice::1220ab', 10, 50);
+
+        $this->assertSame(['transactions' => [$tx], 'offset' => 26], $page);
+
+        $request = $this->sent[0]['request'];
+        $body = json_decode((string) $request->getBody(), true);
+        $this->assertSame('POST', $request->getMethod());
+        $this->assertSame('/v2/updates/get-updates-page', $request->getUri()->getPath());
+        $this->assertSame(10, $body['beginOffsetExclusive']);
+        $this->assertSame(50, $body['maxPageSize']);
+        $this->assertSame('TRANSACTION_SHAPE_ACS_DELTA', $body['updateFormat']['includeTransactions']['transactionShape']);
+        $this->assertArrayHasKey('alice::1220ab', $body['updateFormat']['includeTransactions']['eventFormat']['filtersByParty']);
+    }
+
+    public function testTransactionsWithNothingNewReturnsTheSameOffset(): void
+    {
+        $page = $this->client(self::json([
+            'lowestPageOffsetExclusive' => 55,
+            'highestPageOffsetInclusive' => 55,
+        ]))->transactions('alice::1220ab', 55);
+
+        $this->assertSame(['transactions' => [], 'offset' => 55], $page);
+        $this->assertArrayNotHasKey('maxPageSize', json_decode((string) $this->sent[0]['request']->getBody(), true));
+    }
+
     public function testLoggerGetsMethodPathAndStatusButNoToken(): void
     {
         $logger = new class extends \Psr\Log\AbstractLogger {

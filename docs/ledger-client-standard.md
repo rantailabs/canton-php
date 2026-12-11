@@ -2,7 +2,8 @@
 
 This file maps canton-php to Digital Asset's Ledger Client Standard, the
 capability matrix that [RFP 17](https://github.com/canton-foundation/canton-dev-fund/blob/main/2026-2028-strategic-roadmap.md)
-asks language SDKs to follow. It describes version 0.2.0.
+asks language SDKs to follow. It describes the code on the `main` branch;
+[CHANGELOG.md](../CHANGELOG.md) shows what is released.
 
 The row names follow the June 2026 matrix. The official spreadsheet is not
 public, so the row list was taken from the
@@ -18,8 +19,8 @@ Status values:
 
 ## Summary
 
-Of the 51 core rows, 5 are covered, 11 are partial and 35 are not done yet.
-Six of those 35 are gRPC rows, which this SDK leaves out on purpose (see
+Of the 51 core rows, 6 are covered, 12 are partial and 33 are not done yet.
+Six of those 33 are gRPC rows, which this SDK leaves out on purpose (see
 below). None of the 19 rows outside the core set is done.
 
 canton-php talks to the JSON Ledger API only. gRPC in PHP needs the `grpc`
@@ -73,11 +74,11 @@ same ledger operations, so the gRPC rows are marked Not planned.
 | ACS streaming | No | No WebSocket support |
 | gRPC | Not planned | JSON API only |
 | Interfaces | No | Filters are wildcard only |
-| JSON | Partial | ACS queries over JSON work. Update subscriptions don't |
-| Resilient streams | No | |
+| JSON | Partial | ACS and update queries over JSON work, page by page. No WebSocket subscriptions |
+| Resilient streams | Partial | `transactions()` resumes from any stored offset, so a restarted worker continues where it stopped. No record-time or continuation-token recovery |
 | Reverse order | No | |
-| Updates paging | No | |
-| Updates streaming | No | |
+| Updates paging | Yes | `transactions()` reads `/v2/updates/get-updates-page` from a given offset and returns the offset to continue from. Tests: `LedgerClientTest::testTransactionsReturnsOnePageAndTheOffsetToContinueFrom`, `LocalNetTest::testTransactionsPicksUpANewContract`, `LocalNetTest::testTransactionsWalksTheWholeLedgerWithoutRepeats` |
+| Updates streaming | No | Following the ledger works by polling `transactions()`, see the README. No WebSocket stream |
 
 ## Parties
 

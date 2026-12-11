@@ -104,16 +104,7 @@ class LedgerClient
      */
     public function activeContracts(string $party, ?int $atOffset = null, ?int $pageSize = null): array
     {
-        $eventFormat = [
-            'filtersByParty' => [
-                $party => [
-                    'cumulative' => [
-                        ['identifierFilter' => ['WildcardFilter' => ['value' => ['includeCreatedEventBlob' => false]]]],
-                    ],
-                ],
-            ],
-            'verbose' => true,
-        ];
+        $eventFormat = $this->allEventsOf($party);
 
         $contracts = [];
         // The page token remembers the snapshot offset; the node rejects a token sent together
@@ -134,6 +125,41 @@ class LedgerClient
         } while ($body['pageToken'] !== '');
 
         return $contracts;
+    }
+
+    /**
+     * Transactions after an offset, oldest first, one page per call. Each transaction
+     * (updateId, offset, commandId, events, ...) lists the CreatedEvent and ArchivedEvent
+     * entries of contracts the party is a stakeholder of.
+     *
+     * To follow the ledger, store the returned offset and pass it as $afterOffset on the
+     * next call. When the offset comes back unchanged, there is nothing new yet. A page
+     * can be empty while the offset still moves (it only held offset checkpoints).
+     *
+     * @param int $afterOffset Only transactions after this offset; 0 starts at the beginning
+     * @param int|null $pageSize Updates per call; defaults to the node's setting
+     * @return array{transactions: list<array>, offset: int}
+     */
+    public function transactions(string $party, int $afterOffset = 0, ?int $pageSize = null): array
+    {
+        $page = $this->request('POST', '/v2/updates/get-updates-page', array_filter([
+            'beginOffsetExclusive' => $afterOffset,
+            'maxPageSize' => $pageSize,
+            'updateFormat' => ['includeTransactions' => [
+                'transactionShape' => 'TRANSACTION_SHAPE_ACS_DELTA',
+                'eventFormat' => $this->allEventsOf($party),
+            ]],
+        ], fn ($v) => $v !== null));
+
+        // Pages can also hold offset checkpoints and reassignments; keep only transactions.
+        $transactions = [];
+        foreach ($page['updates'] ?? [] as $entry) {
+            if (isset($entry['update']['Transaction'])) {
+                $transactions[] = $entry['update']['Transaction']['value'];
+            }
+        }
+
+        return ['transactions' => $transactions, 'offset' => $page['highestPageOffsetInclusive']];
     }
 
     /**
@@ -196,6 +222,21 @@ class LedgerClient
         ]);
 
         return $response['transaction']['events'];
+    }
+
+    /** Event filter for every template the party can see. */
+    private function allEventsOf(string $party): array
+    {
+        return [
+            'filtersByParty' => [
+                $party => [
+                    'cumulative' => [
+                        ['identifierFilter' => ['WildcardFilter' => ['value' => ['includeCreatedEventBlob' => false]]]],
+                    ],
+                ],
+            ],
+            'verbose' => true,
+        ];
     }
 
     private function request(string $method, string $path, ?array $body = null, array $query = []): array

@@ -9,6 +9,9 @@ contain breaking changes; they are listed under "Changed".
 
 ### Added
 
+- `transactions()`: transactions after an offset, one page per call, with the
+  offset to continue from. Lets a long-running worker follow the ledger. See
+  "Following the ledger" in the README and `examples/follow-transactions.php`.
 - `docs/ledger-client-standard.md`: coverage of the Ledger Client Standard,
   row by row.
 

@@ -42,6 +42,7 @@ $ledger->parties();                      // known parties
 $ledger->connectedSynchronizers($party); // synchronizers serving $party
 $ledger->packages();                     // uploaded package IDs
 $ledger->activeContracts($party);        // active contracts visible to $party
+$ledger->transactions($party, $offset);  // transactions after $offset, one page
 
 // write: both wait until the transaction is committed
 $created = $ledger->create('#my-package:My.Module:Asset', ['owner' => $party], actAs: $party);
@@ -57,6 +58,49 @@ Daml records with no fields (e.g. an empty `TextMap`) must be passed as
 
 See [examples/licensing-demo.php](examples/licensing-demo.php) for a full flow
 against the cn-quickstart licensing app.
+
+## Following the ledger
+
+To react when contracts are created or archived (by your app, another app or
+another party), run a long-lived worker that asks for transactions after the
+last offset it has seen. `transactions()` returns one page plus the offset to
+continue from. Store that offset (database, cache) so a restarted worker
+picks up where it stopped. When the offset comes back unchanged, there is
+nothing new yet.
+
+In Laravel, this fits an Artisan command run by Supervisor, like `queue:work`:
+
+```php
+use Illuminate\Support\Facades\Cache;
+use RantaiLabs\Canton\Laravel\Canton;
+
+$offset = Cache::get('canton-offset', 0);
+
+while (true) {
+    $page = Canton::transactions($party, $offset);
+
+    foreach ($page['transactions'] as $tx) {
+        foreach ($tx['events'] as $event) {
+            // ['CreatedEvent' => [...]] or ['ArchivedEvent' => [...]]
+            ProcessLedgerEvent::dispatch($tx['offset'], $event);
+        }
+    }
+
+    if ($page['offset'] === $offset) {
+        sleep(1);
+        continue;
+    }
+    $offset = $page['offset'];
+    Cache::forever('canton-offset', $offset);
+}
+```
+
+Events are delivered at least once: if the worker stops after handling a page
+but before saving the offset, that page comes again. Make the handlers safe to
+run twice, for example by keying on the contract ID.
+
+[examples/follow-transactions.php](examples/follow-transactions.php) is a
+runnable version for LocalNet.
 
 ## Authentication
 

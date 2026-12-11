@@ -130,6 +130,50 @@ final class LocalNetTest extends TestCase
         }
     }
 
+    public function testTransactionsPicksUpANewContract(): void
+    {
+        $providerParty = $this->localParty($this->provider, 'app_provider');
+        $userParty = $this->localParty($this->user, 'app_user');
+        $offset = $this->user->ledgerEnd();
+
+        $created = $this->user->create('#quickstart-licensing:Licensing.AppInstall:AppInstallRequest', [
+            'provider' => $providerParty,
+            'user' => $userParty,
+            'meta' => ['values' => new stdClass()],
+        ], $userParty);
+
+        $page = $this->user->transactions($userParty, $offset);
+
+        $this->assertGreaterThan($offset, $page['offset']);
+        $createdIds = [];
+        foreach ($page['transactions'] as $tx) {
+            $this->assertGreaterThan($offset, $tx['offset']);
+            foreach ($tx['events'] as $event) {
+                $createdIds[] = $event['CreatedEvent']['contractId'] ?? null;
+            }
+        }
+        $this->assertContains($created['contractId'], $createdIds);
+    }
+
+    public function testTransactionsWalksTheWholeLedgerWithoutRepeats(): void
+    {
+        $party = $this->provider->authenticatedUser()['primaryParty'];
+        $end = $this->provider->ledgerEnd();
+
+        $seen = [];
+        $offset = 0;
+        do {
+            $before = $offset;
+            $page = $this->provider->transactions($party, $offset, 50);
+            array_push($seen, ...array_column($page['transactions'], 'offset'));
+            $offset = $page['offset'];
+        } while ($offset !== $before && $offset < $end);
+
+        $this->assertNotEmpty($seen);
+        $this->assertSame($seen, array_values(array_unique($seen)));
+        $this->assertGreaterThanOrEqual($end, $offset);
+    }
+
     public function testUnreachableNodeThrowsLedgerException(): void
     {
         $client = new LedgerClient('http://localhost:1', 'any-token', timeout: 2);
